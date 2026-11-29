@@ -1,0 +1,621 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Trinity Anti-FOMO Prototype</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&display=swap">
+<style>
+/* Layout: sticky phone prototype on the left; flow tracker, live AI gauge, user-flow map, event log and before/after on the right. Stacks on narrow screens. */
+:root{
+  --bg:#f3f5fb; --fg:#0f1633; --muted:#5a6384; --card:#ffffff; --line:#dde2f0;
+  --accent:#2f5bea; --accent-soft:#e4eaff; --ok:#16a34a; --warn:#d98a00; --bad:#e5484d; --bad-soft:#fdeaea; --ok-soft:#e5f6ec;
+  --font:'IBM Plex Sans Thai','Noto Sans Thai',system-ui,sans-serif;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0b1020; --fg:#e8ecfb; --muted:#97a1c4; --card:#131a33; --line:#25305a;
+  --accent:#6d8cff; --accent-soft:#1c2850; --ok:#4ade80; --warn:#fbbf24; --bad:#ff6b81; --bad-soft:#3a1b2a; --ok-soft:#10301f; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0b1020; --fg:#e8ecfb; --muted:#97a1c4; --card:#131a33; --line:#25305a;
+  --accent:#6d8cff; --accent-soft:#1c2850; --ok:#4ade80; --warn:#fbbf24; --bad:#ff6b81; --bad-soft:#3a1b2a; --ok-soft:#10301f; color-scheme:dark}
+body{background:var(--bg);color:var(--fg);font-family:var(--font);font-size:15px;line-height:1.5;
+  padding-block:24px 40px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+*{box-sizing:border-box}
+button{font-family:inherit;cursor:pointer}
+button:focus-visible{outline:2px solid #8fb0ff;outline-offset:2px}
+.wrap{max-width:960px;margin:0 auto;display:grid;grid-template-columns:minmax(0,320px) minmax(0,1fr);gap:40px;align-items:start}
+.pcol{position:sticky;top:max(16px,env(safe-area-inset-top,0px));display:grid;gap:10px;justify-items:center}
+@media (max-width:780px){.wrap{grid-template-columns:minmax(0,1fr);justify-items:center;gap:28px}.pcol{position:static}.panel{width:100%}}
+
+/* ---------- phone ---------- */
+.phone{width:304px;height:620px;border-radius:42px;background:#05080f;padding:7px;box-shadow:0 18px 50px rgba(8,14,40,.35);position:relative;flex:none}
+.screen{position:relative;width:100%;height:100%;border-radius:35px;overflow:hidden;color:#e9eeff;
+  background:linear-gradient(180deg,#0a1230 0%,#0c1740 100%);font-size:13px}
+.notch{position:absolute;top:8px;left:50%;transform:translateX(-50%);width:82px;height:22px;background:#05080f;border-radius:14px;z-index:30}
+.status{position:absolute;top:0;left:0;right:0;height:38px;display:flex;justify-content:space-between;align-items:flex-end;padding:0 24px 4px;font-size:11px;font-weight:600;z-index:20}
+.view{position:absolute;inset:0;padding:44px 16px 16px;display:flex;flex-direction:column;opacity:0;pointer-events:none;transform:translateX(18px);transition:opacity .25s,transform .25s}
+.view.on{opacity:1;pointer-events:auto;transform:none}
+.row{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.logo{display:flex;align-items:center;gap:7px;font-weight:700;font-size:15px}
+.logo svg{width:20px;height:20px}
+.ib{background:none;border:0;color:#e9eeff;padding:4px;display:grid;place-items:center}
+.muted{color:#8f9bc6}
+.up{color:#34d399}.down{color:#ff6b81}
+.num{font-variant-numeric:tabular-nums}
+.big{font-size:26px;font-weight:700;letter-spacing:-.3px}
+.chip{display:inline-flex;gap:4px;align-items:center;font-size:11px;font-weight:600}
+
+.ai{position:relative;margin:12px 0;border-radius:14px;padding:11px 12px;background:linear-gradient(135deg,#2a4aa8,#1b2f77);display:flex;gap:10px;align-items:center;border:1px solid #3c5fc8}
+.ai .t{font-weight:600;font-size:12.5px}.ai .s{font-size:11px;color:#c3d0ff;min-height:30px}
+.spin{width:22px;height:22px;border-radius:50%;border:3px solid rgba(255,255,255,.25);border-top-color:#fff;animation:sp 1s linear infinite;flex:none}
+@keyframes sp{to{transform:rotate(360deg)}}
+.sec{font-weight:600;margin:6px 0}
+.hold{display:flex;align-items:center;justify-content:space-between;width:100%;text-align:left;background:#101c46;border:1px solid #243468;border-radius:12px;padding:10px 12px;color:inherit;margin-top:4px}
+.hold b{font-size:14px}
+.nav{margin-top:auto;display:flex;justify-content:space-around;border-top:1px solid #22305f;padding-top:8px;font-size:10px;color:#8f9bc6}
+.nav div{display:grid;justify-items:center;gap:2px}.nav .a{color:#fff}
+.nav svg{width:18px;height:18px}
+
+.hint{animation:pulse 1.6s infinite}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(120,160,255,.75)}70%{box-shadow:0 0 0 10px rgba(120,160,255,0)}100%{box-shadow:0 0 0 0 rgba(120,160,255,0)}}
+
+/* numbered pins that tie phone elements to the 3 features */
+.pin{position:absolute;top:-9px;right:-6px;width:20px;height:20px;border-radius:50%;display:grid;place-items:center;font-size:11px;font-weight:700;font-style:normal;color:#fff;border:2px solid #0a1230;z-index:5}
+.p1{background:#3b6cff}.p2{background:#f08a24}.p3{background:#22a559}
+.screen.nopins .pin{display:none}
+
+.chart{height:118px;margin:6px -4px 4px}
+.chart svg{width:100%;height:100%}
+.fs{margin:2px 0 8px}
+.fs .row{font-size:11px}
+.fsbar{position:relative;height:6px;border-radius:4px;background:linear-gradient(90deg,#22c55e 0%,#22c55e 40%,#f5b324 40%,#f5b324 70%,#ff5a6e 70%);margin-top:5px}
+.fsbar i{position:absolute;top:-3px;width:4px;height:12px;border-radius:2px;background:#fff;box-shadow:0 0 0 2px #0a1230;left:0;transition:left .4s}
+.badge{position:relative;display:none;align-items:center;gap:8px;background:#3a1b2a;border:1px solid #8a3350;color:#ffd0da;border-radius:12px;padding:8px 10px;font-size:11.5px;margin-bottom:6px}
+.badge.on{display:flex;animation:in .3s}
+@keyframes in{from{opacity:0;transform:translateY(-6px)}}
+.btn{border:0;border-radius:12px;padding:12px;font-weight:600;font-size:14px;color:#fff;background:#2f5bea}
+.btn.green{background:#22c55e;color:#04210f}
+.btn.ghost{background:transparent;border:1px solid #3a4a82;color:#dfe6ff}
+.btn[disabled]{opacity:.4;cursor:not-allowed}
+.grow{margin-top:auto;display:flex;gap:8px}
+.grow .btn{flex:1}
+.kv{display:flex;justify-content:space-between;padding:5px 0;font-size:12.5px}
+
+/* popup */
+.scrim{position:absolute;inset:0;background:rgba(3,6,18,.72);display:flex;align-items:flex-end;padding:12px;z-index:15;opacity:0;pointer-events:none;transition:opacity .25s}
+.scrim.on{opacity:1;pointer-events:auto}
+.sheet{width:100%;background:#13204f;border:1px solid #31458f;border-radius:20px;padding:16px 14px 14px;transform:translateY(30px);transition:transform .3s;text-align:center}
+.scrim.on .sheet{transform:none}
+.alert-ic{position:relative;width:52px;height:52px;margin:0 auto 6px;border-radius:50%;background:rgba(255,90,110,.14);display:grid;place-items:center;border:2px solid #ff5a6e;color:#ff5a6e}
+.alert-ic .pin{top:-6px;right:-10px}
+.sheet h3{margin:0;color:#ff6b81;font-size:14px;line-height:1.35}
+.sheet p{margin:4px 0;font-size:11.5px;color:#cfd8ff}
+.why{background:#0e1941;border-radius:10px;padding:8px 10px;margin:8px 0;text-align:left;font-size:11.5px;color:#cfd8ff}
+.why ul{margin:4px 0 0;padding-left:16px}
+.more{display:none;margin-top:6px;border-top:1px solid #2a3a73;padding-top:6px}
+.more.on{display:block}
+.cd{font-size:30px;font-weight:700;font-variant-numeric:tabular-nums;margin:2px 0}
+.bar{height:5px;border-radius:3px;background:#233069;overflow:hidden;margin-bottom:10px}
+.bar i{display:block;height:100%;width:100%;background:#4f7bff;transition:width 1s linear}
+.sheet .two{display:flex;gap:8px}.sheet .two .btn{flex:1;padding:10px 6px;font-size:12.5px}
+.link{background:none;border:0;color:#8fb0ff;font-size:12px;margin-top:8px;padding:6px;text-decoration:underline}
+.link[disabled]{color:#5c6a9c;text-decoration:none;cursor:not-allowed}
+
+/* confirm */
+.stock{background:#101c46;border:1px solid #243468;border-radius:14px;padding:12px;margin-top:10px}
+.stepper{display:flex;align-items:center;gap:6px}
+.stepper button{width:28px;height:28px;border-radius:8px;border:1px solid #3a4a82;background:#0e1941;color:#fff;font-size:16px}
+.stepper output{min-width:48px;text-align:center;font-weight:600;font-variant-numeric:tabular-nums}
+.safe{position:relative;display:flex;gap:8px;align-items:flex-start;background:#0f2a2a;border:1px solid #1f5a4a;color:#bff5dc;border-radius:12px;padding:9px 10px;font-size:11.5px;margin:12px 0}
+.done{align-items:center;text-align:center;justify-content:center}
+.tick{width:72px;height:72px;border-radius:50%;background:rgba(34,197,94,.15);border:2px solid #22c55e;display:grid;place-items:center;margin-bottom:12px}
+.toast{position:absolute;left:16px;right:16px;bottom:18px;background:#e9eeff;color:#0b1330;border-radius:12px;padding:10px 12px;font-size:12px;font-weight:600;z-index:40;opacity:0;transform:translateY(10px);transition:.25s;pointer-events:none;text-align:center}
+.toast.on{opacity:1;transform:none}
+
+.pinswitch{display:flex;gap:8px;align-items:center;font-size:12.5px;color:var(--muted);max-width:304px}
+.pinswitch input{accent-color:var(--accent);width:16px;height:16px;flex:none}
+
+/* ---------- panel ---------- */
+.panel{display:grid;gap:16px;min-width:0}
+.panel h1{font-size:26px;line-height:1.25;margin:0;text-wrap:balance;letter-spacing:-.2px}
+.panel .sub{color:var(--muted);margin:4px 0 0}
+.steps{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.step{display:flex;gap:12px;align-items:flex-start;width:100%;text-align:left;background:var(--card);border:1px solid var(--line);color:var(--fg);padding:12px 14px;border-radius:14px;min-width:0}
+.step .n{flex:none;width:32px;height:32px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:13px;background:var(--accent-soft);color:var(--accent)}
+.step b{display:block}.step span.d{color:var(--muted);font-size:13px}
+.step.cur{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.step.cur .n{background:var(--accent);color:#fff}
+.step.done .n{background:var(--ok);color:#fff}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px;min-width:0}
+.card h2{font-size:15px;margin:0 0 2px}
+.card .cap{color:var(--muted);font-size:13px;margin:0 0 10px}
+.now small,.lbl{color:var(--muted);text-transform:uppercase;letter-spacing:.08em;font-size:11px;font-weight:600}
+.now p{margin:4px 0 0}
+
+/* gauge */
+.gwrap{display:grid;grid-template-columns:minmax(0,170px) minmax(0,1fr);gap:16px;align-items:center}
+@media (max-width:520px){.gwrap{grid-template-columns:minmax(0,1fr)}}
+.gauge{text-align:center}
+.gauge svg{width:100%;max-width:190px;height:auto;display:block;margin:0 auto}
+.gauge .sc{font-size:34px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
+.gauge .st{font-size:13px;font-weight:600;margin-top:2px}
+.sigs{display:grid;gap:9px}
+.sig .top{display:flex;justify-content:space-between;font-size:13px}
+.sig .top span:last-child{font-variant-numeric:tabular-nums;color:var(--muted)}
+.sig .tr{height:8px;border-radius:5px;background:var(--line);overflow:hidden;margin-top:3px}
+.sig .tr i{display:block;height:100%;width:0;border-radius:5px;background:var(--ok);transition:width .4s,background .3s}
+.thr{margin:10px 0 0;font-size:13px;color:var(--muted)}
+.thr b{color:var(--fg)}
+
+/* flow map */
+.fmap{overflow-x:auto;margin:0 -4px;padding:4px}
+.fmap svg{min-width:640px;width:100%;height:auto;display:block}
+.nd rect,.nd polygon{fill:var(--card);stroke:var(--line);stroke-width:1.5;transition:fill .25s,stroke .25s}
+.nd text{fill:var(--fg);font-size:12px;font-weight:600;font-family:var(--font);text-anchor:middle}
+.nd.vis rect,.nd.vis polygon{fill:var(--accent-soft);stroke:var(--accent)}
+.nd.cur rect,.nd.cur polygon{fill:var(--accent);stroke:var(--accent)}
+.nd.cur text{fill:#fff}
+.ed{stroke:var(--muted);stroke-width:1.4;fill:none;opacity:.75}
+.el{fill:var(--muted);font-size:10.5px;font-family:var(--font);text-anchor:middle}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12px;color:var(--muted);margin-top:6px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px;border:1.5px solid var(--line)}
+
+/* log */
+.log{list-style:none;margin:0;padding:0;display:grid;gap:7px;max-height:230px;overflow:auto}
+.log li{display:grid;grid-template-columns:62px 10px minmax(0,1fr);gap:8px;align-items:baseline;font-size:13.5px}
+.log time{color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}
+.log .dot{width:8px;height:8px;border-radius:50%;background:var(--accent);align-self:center}
+.log .dot.warn{background:var(--warn)}.log .dot.bad{background:var(--bad)}.log .dot.ok{background:var(--ok)}
+.log .empty{color:var(--muted)}
+
+/* compare */
+.cmp{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@media (max-width:520px){.cmp{grid-template-columns:minmax(0,1fr)}}
+.cmp>div{border-radius:12px;padding:12px 14px;border:1px solid var(--line)}
+.cmp .no{background:var(--bad-soft);border-color:transparent}
+.cmp .yes{background:var(--ok-soft);border-color:transparent}
+.cmp h3{margin:0 0 6px;font-size:14px}
+.cmp ul{margin:0;padding-left:18px;font-size:13.5px;display:grid;gap:3px}
+.cmp .big2{font-size:22px;font-weight:700;font-variant-numeric:tabular-nums;margin-top:8px}
+.cmp small{color:var(--muted);font-size:12px;display:block}
+
+.reset{justify-self:start;background:transparent;border:1px solid var(--line);color:var(--fg);padding:8px 14px;border-radius:10px;font-size:14px}
+.foot{color:var(--muted);font-size:12.5px}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+
+<div class="wrap">
+  <div class="pcol">
+  <div class="phone" aria-label="โปรโตไทป์แอป Trinity">
+    <div class="screen" id="screen">
+      <div class="notch"></div>
+      <div class="status"><span>9:41</span><span>●●● 5G ▮</span></div>
+
+      <!-- HOME -->
+      <section class="view on" id="v-home">
+        <div class="row">
+          <div class="logo"><svg viewBox="0 0 24 24"><path d="M12 3 2.5 20h19z" fill="#4f7bff"/><path d="M12 9l-4.5 8h9z" fill="#0c1740"/></svg>Trinity</div>
+          <button class="ib" aria-label="แจ้งเตือน"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8M10 20a2 2 0 0 0 4 0"/></svg></button>
+        </div>
+        <div style="margin-top:14px" class="muted">SET</div>
+        <div class="row" style="align-items:flex-end">
+          <div><div class="big num">1,643.21</div><div class="up chip num">▲ +12.34 (+0.76%)</div></div>
+          <svg id="spark" width="120" height="44" viewBox="0 0 120 44"></svg>
+        </div>
+        <div class="ai" id="aiCard">
+          <i class="pin p1">1</i>
+          <div class="spin"></div>
+          <div><div class="t">Trinity AI Monitoring...</div><div class="s" id="aiText">กำลังตรวจจับพฤติกรรมเสี่ยง FOMO จากข้อมูลตลาดแบบเรียลไทม์</div></div>
+        </div>
+        <div class="row"><div class="sec">Your Portfolio</div><span class="muted" style="font-size:11px">See All ›</span></div>
+        <button class="hold hint" id="openAOT" aria-label="เปิดหุ้น AOT">
+          <div><b>AOT</b><div class="muted" style="font-size:11px">บ.ท่าอากาศยานไทย</div></div>
+          <div style="text-align:right"><b class="num">72.50</b><div class="up chip num">▲ +1.20%</div></div>
+        </button>
+        <button class="hold" disabled style="opacity:.55"><div><b>PTT</b><div class="muted" style="font-size:11px">ปตท.</div></div><div style="text-align:right"><b class="num">34.25</b><div class="down chip num">▼ -0.40%</div></div></button>
+        <div class="nav">
+          <div class="a"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 11 12 3l9 8v9h-6v-6H9v6H3z"/></svg>Home</div>
+          <div><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/></svg>Watchlist</div>
+          <div><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="8" width="16" height="12" rx="2"/><path d="M9 8V5h6v3"/></svg>Portfolio</div>
+          <div><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>More</div>
+        </div>
+      </section>
+
+      <!-- STOCK -->
+      <section class="view" id="v-stock">
+        <div class="row">
+          <button class="ib" id="backHome" aria-label="กลับ"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="m15 5-7 7 7 7"/></svg></button>
+          <b>AOT</b><span style="width:26px"></span>
+        </div>
+        <div class="muted" style="margin-top:4px;font-size:11.5px">บริษัท ท่าอากาศยานไทย จำกัด (มหาชน)</div>
+        <div class="big num" id="px">72.50</div>
+        <div class="chip num" id="pxChg">▲ +1.20%</div>
+        <div class="chart"><svg id="chart" viewBox="0 0 270 130" preserveAspectRatio="none"></svg></div>
+        <div class="fs">
+          <div class="row"><span class="muted">FOMO Score (Trinity AI)</span><b class="num" id="fsNum">8</b></div>
+          <div class="fsbar"><i id="fsMark"></i></div>
+        </div>
+        <div class="badge" id="badge">
+          <i class="pin p1">1</i>
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.5v.5"/></svg>
+          <div><b>Trinity ตรวจพบความเสี่ยง FOMO</b><br>ราคาปรับขึ้นเร็วผิดปกติ</div>
+        </div>
+        <div class="kv"><span class="muted">ปริมาณซื้อขาย</span><span class="num" id="vol">1.2M</span></div>
+        <div class="grow"><button class="btn green" id="buy">ซื้อ AOT</button></div>
+      </section>
+
+      <!-- CONFIRM -->
+      <section class="view" id="v-confirm">
+        <div class="row">
+          <button class="ib" id="backStock" aria-label="กลับ"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="m15 5-7 7 7 7"/></svg></button>
+          <b>ยืนยันการลงทุน</b><span style="width:26px"></span>
+        </div>
+        <div class="stock">
+          <div class="row" style="justify-content:flex-start;gap:10px">
+            <div style="width:34px;height:34px;border-radius:50%;background:#2f7bff;display:grid;place-items:center;font-weight:700">A</div>
+            <div><b>AOT</b><div class="muted" style="font-size:10.5px">บริษัท ท่าอากาศยานไทย จำกัด (มหาชน)</div></div>
+          </div>
+          <div class="big num" style="margin-top:10px;font-size:24px" id="cPx">72.50 <span style="font-size:12px;font-weight:500" class="muted">THB</span></div>
+          <div class="up chip num" id="cChg">▲ +1.20%</div>
+          <div class="kv" style="margin-top:8px"><span>จำนวนหุ้น</span>
+            <div class="stepper"><button id="minus" aria-label="ลด">−</button><output id="qty">100</output><button id="plus" aria-label="เพิ่ม">+</button></div></div>
+          <div class="kv"><span>มูลค่าการลงทุน</span><b class="num" id="total">7,250.00 บาท</b></div>
+        </div>
+        <div class="safe" id="safe">
+          <i class="pin p3">3</i>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="#22c55e" style="flex:none"><path d="M12 2 4 5v6c0 5 3.4 9.4 8 11 4.6-1.6 8-6 8-11V5z"/><path d="m8.5 12 2.5 2.5 4.5-5" stroke="#05210f" stroke-width="2" fill="none"/></svg>
+          <span>Trinity ช่วยให้คุณตัดสินใจลงทุนอย่างรอบคอบ โดยลดความเสี่ยงจาก FOMO</span>
+        </div>
+        <div class="grow"><button class="btn ghost" id="cancel">ยกเลิก</button><button class="btn green" id="confirm">ยืนยันการซื้อ</button></div>
+      </section>
+
+      <!-- DONE -->
+      <section class="view done" id="v-done">
+        <div class="tick"><svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#22c55e" stroke-width="3"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></div>
+        <div class="big" style="font-size:20px">ส่งคำสั่งซื้อแล้ว</div>
+        <p class="muted" id="doneTxt" style="margin:6px 0 20px"></p>
+        <button class="btn" id="again" style="width:100%">กลับหน้าหลัก</button>
+      </section>
+
+      <!-- SMART POP-UP -->
+      <div class="scrim" id="pop" role="dialog" aria-label="แจ้งเตือน FOMO">
+        <div class="sheet">
+          <div class="alert-ic"><i class="pin p2">2</i><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="m3 17 6-6 4 4 8-8M15 7h6v6"/></svg></div>
+          <h3>ระวัง! คุณกำลังตัดสินใจด้วย FOMO</h3>
+          <p id="popLine">ราคาหุ้น AOT ปรับขึ้นเร็วถึง +4.8% ใน 10 นาทีที่ผ่านมา</p>
+          <div class="why">
+            <b>เหตุผลที่ระบบแจ้งเตือน</b>
+            <ul><li>ราคาหุ้นปรับขึ้นเร็วผิดปกติ</li><li>ความผันผวนของตลาดเพิ่มขึ้น</li><li>ตรวจพบพฤติกรรมเสี่ยงต่อการซื้อตามกระแส</li></ul>
+            <div class="more" id="more">
+              <ul><li>ปริมาณซื้อขายสูงกว่าค่าเฉลี่ย 3.2 เท่า</li><li>ไม่พบข่าวสำคัญที่รองรับการขึ้นราคา</li><li>RSI 78 อยู่ในโซนซื้อมากเกินไป</li></ul>
+              <div class="muted" style="font-size:10px;margin-top:4px">* ข้อมูลตัวอย่างสำหรับโปรโตไทป์</div>
+            </div>
+          </div>
+          <div class="muted" style="font-size:11px">หยุดคิดสัก 10 วินาที</div>
+          <div class="cd" id="cd">00:10</div>
+          <div class="bar"><i id="cdBar"></i></div>
+          <div class="two"><button class="btn ghost" id="moreBtn">ดูข้อมูลเพิ่มเติม</button><button class="btn" id="delay">ชะลอการตัดสินใจ</button></div>
+          <button class="link" id="proceed" disabled>ดำเนินการซื้อต่อ (รอ 10 วิ)</button>
+        </div>
+      </div>
+      <div class="toast" id="toast"></div>
+    </div>
+  </div>
+  <label class="pinswitch"><input type="checkbox" id="pinToggle" checked><span>แสดงหมายเลขจุดสำคัญบนมือถือ (1 Auto-Detect · 2 Smart Pop-up · 3 User Control)</span></label>
+  </div>
+
+  <div class="panel">
+    <div>
+      <h1>Trinity Anti-FOMO<br>User Flow &amp; Prototype Ver.2</h1>
+      <p class="sub">แตะในมือถือได้เลย ปุ่มที่กะพริบสีฟ้าคือสิ่งที่ต้องกดต่อ ฝั่งนี้แสดงสิ่งที่ระบบกำลังคิดแบบสด ๆ</p>
+    </div>
+
+    <ol class="steps" id="steps">
+      <li><button class="step" data-go="1"><span class="n">01</span><span><b>Auto-Detect</b><span class="d">ตรวจจับสถานการณ์เสี่ยง FOMO อัตโนมัติ</span></span></button></li>
+      <li><button class="step" data-go="2"><span class="n">02</span><span><b>Smart Pop-up</b><span class="d">แจ้งเตือนพร้อมเหตุผลประกอบการตัดสินใจ</span></span></button></li>
+      <li><button class="step" data-go="3"><span class="n">03</span><span><b>User Control</b><span class="d">ผู้ใช้ควบคุมการตัดสินใจขั้นสุดท้าย 100%</span></span></button></li>
+    </ol>
+
+    <div class="card now" aria-live="polite"><small>ตอนนี้เกิดอะไรขึ้น</small><p id="now"></p></div>
+
+    <div class="card">
+      <h2>01 · AI กำลังมองเห็นอะไร (สด)</h2>
+      <p class="cap">Trinity รวมสัญญาณ 4 ตัวเป็นคะแนน FOMO 0–100 ถ้าถึงเส้น 70 จะเปิด Smart Pop-up ให้อัตโนมัติ</p>
+      <div class="gwrap">
+        <div class="gauge">
+          <svg viewBox="0 0 160 100" role="img" aria-label="มาตรวัด FOMO Score">
+            <path d="M20 80 A60 60 0 0 1 140 80" pathLength="100" fill="none" stroke="#22c55e" stroke-width="12" stroke-dasharray="40 60"/>
+            <path d="M20 80 A60 60 0 0 1 140 80" pathLength="100" fill="none" stroke="#f5b324" stroke-width="12" stroke-dasharray="0 40 30 30"/>
+            <path d="M20 80 A60 60 0 0 1 140 80" pathLength="100" fill="none" stroke="#ff5a6e" stroke-width="12" stroke-dasharray="0 70 30 0"/>
+            <line x1="80" y1="8" x2="80" y2="28" transform="rotate(36 80 80)" stroke="var(--fg)" stroke-width="2"/>
+            <text x="124" y="16" font-size="9" fill="var(--muted)" font-family="IBM Plex Sans Thai, sans-serif">ขีด 70</text>
+            <g id="needle" style="transform-origin:80px 80px;transform:rotate(-90deg);transition:transform .45s cubic-bezier(.3,1.4,.5,1)">
+              <line x1="80" y1="80" x2="80" y2="26" stroke="var(--fg)" stroke-width="3" stroke-linecap="round"/>
+            </g>
+            <circle cx="80" cy="80" r="6" fill="var(--fg)"/>
+          </svg>
+          <div class="sc" id="gScore">0</div>
+          <div class="st" id="gLabel">ปกติ</div>
+        </div>
+        <div class="sigs" id="sigs">
+          <div class="sig"><div class="top"><span>ความเร็วราคา</span><span id="s1v">0</span></div><div class="tr"><i id="s1"></i></div></div>
+          <div class="sig"><div class="top"><span>ปริมาณซื้อขายผิดปกติ</span><span id="s2v">0</span></div><div class="tr"><i id="s2"></i></div></div>
+          <div class="sig"><div class="top"><span>ความผันผวนตลาด</span><span id="s3v">0</span></div><div class="tr"><i id="s3"></i></div></div>
+          <div class="sig"><div class="top"><span>พฤติกรรมซื้อตามกระแส</span><span id="s4v">0</span></div><div class="tr"><i id="s4"></i></div></div>
+        </div>
+      </div>
+      <p class="thr">สูตรในโปรโตไทป์: <b>ความเร็วราคา 40% + ปริมาณ 25% + ความผันผวน 20% + พฤติกรรม 15%</b> เป็นตัวอย่างเพื่อสาธิต ไม่ใช่โมเดลจริง</p>
+    </div>
+
+    <div class="card">
+      <h2>แผนผังเส้นทางผู้ใช้ (User Flow)</h2>
+      <p class="cap">จุดที่ผู้ใช้เดินผ่านจะเปลี่ยนสีให้เห็นเส้นทางของตัวเอง</p>
+      <div class="fmap">
+        <svg viewBox="0 0 700 214" role="img" aria-label="แผนผังเส้นทางผู้ใช้">
+          <defs><marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 1 9 5 0 9z" fill="var(--muted)"/></marker></defs>
+          <!-- edges -->
+          <path class="ed" d="M90 92H116" marker-end="url(#ah)"/>
+          <path class="ed" d="M204 92H222" marker-end="url(#ah)"/>
+          <path class="ed" d="M342 92H372" marker-end="url(#ah)"/>
+          <path class="ed" d="M468 92H506" marker-end="url(#ah)"/>
+          <path class="ed" d="M594 92H624" marker-end="url(#ah)"/>
+          <path class="ed" d="M420 70V44" marker-end="url(#ah)"/>
+          <path class="ed" d="M550 70V44" marker-end="url(#ah)"/>
+          <path class="ed" d="M282 122V184H550V116" marker-end="url(#ah)"/>
+          <text class="el" x="357" y="84">พบ</text>
+          <text class="el" x="487" y="84">ซื้อต่อ</text>
+          <text class="el" x="438" y="60" text-anchor="start">ชะลอ</text>
+          <text class="el" x="568" y="60" text-anchor="start">ยกเลิก</text>
+          <text class="el" x="416" y="178">ไม่พบความเสี่ยง ไปยืนยันได้เลย</text>
+          <!-- nodes -->
+          <g class="nd" id="n-home"><rect x="6" y="70" width="84" height="44" rx="10"/><text x="48" y="97">หน้าหลัก</text></g>
+          <g class="nd" id="n-stock"><rect x="116" y="70" width="88" height="44" rx="10"/><text x="160" y="97">หุ้น AOT</text></g>
+          <g class="nd" id="n-detect"><polygon points="282,62 342,92 282,122 222,92"/><text x="282" y="89" style="font-size:10.5px">AI ตรวจพบ</text><text x="282" y="102" style="font-size:10.5px">FOMO?</text></g>
+          <g class="nd" id="n-popup"><rect x="372" y="70" width="96" height="44" rx="10"/><text x="420" y="89">Smart Pop-up</text><text x="420" y="104" style="font-size:10.5px;font-weight:400">หยุด 10 วินาที</text></g>
+          <g class="nd" id="n-delay"><rect x="372" y="8" width="96" height="36" rx="10"/><text x="420" y="31">ชะลอการตัดสินใจ</text></g>
+          <g class="nd" id="n-confirm"><rect x="506" y="70" width="88" height="44" rx="10"/><text x="550" y="97">ยืนยันซื้อ</text></g>
+          <g class="nd" id="n-cancel"><rect x="506" y="8" width="88" height="36" rx="10"/><text x="550" y="31">ยกเลิก</text></g>
+          <g class="nd" id="n-done"><rect x="624" y="70" width="70" height="44" rx="10"/><text x="659" y="97">เสร็จสิ้น</text></g>
+        </svg>
+      </div>
+      <div class="legend"><span><i style="background:var(--accent);border-color:var(--accent)"></i>ตำแหน่งปัจจุบัน</span><span><i style="background:var(--accent-soft);border-color:var(--accent)"></i>ผ่านมาแล้ว</span><span><i style="background:var(--card)"></i>ยังไม่ถึง</span></div>
+    </div>
+
+    <div class="card">
+      <h2>บันทึกเหตุการณ์</h2>
+      <p class="cap">ทุกครั้งที่ระบบตัดสินใจหรือผู้ใช้กด จะถูกบันทึกไว้ที่นี่</p>
+      <ol class="log" id="log"><li class="empty">ยังไม่มีเหตุการณ์</li></ol>
+    </div>
+
+    <div class="card">
+      <h2>เปรียบเทียบ: ไม่มี Trinity กับมี Trinity</h2>
+      <p class="cap">สถานการณ์เดียวกัน ราคา AOT พุ่ง +4.8% ใน 10 นาที</p>
+      <div class="cmp">
+        <div class="no">
+          <h3>ไม่มี Trinity</h3>
+          <ul><li>เห็นราคาพุ่งแล้วกดซื้อทันที</li><li>ไม่รู้ว่าทำไมราคาขึ้น</li><li>ไม่มีใครบอกว่าเสี่ยง</li></ul>
+          <div class="big2">0 วินาที</div><small>เวลาที่ได้คิดก่อนกดซื้อ</small>
+        </div>
+        <div class="yes">
+          <h3>มี Trinity</h3>
+          <ul><li>ตรวจจับความเสี่ยงให้อัตโนมัติ</li><li>เห็นเหตุผลก่อนตัดสินใจ</li><li>ผู้ใช้ยังเลือกซื้อหรือไม่ซื้อเองได้</li></ul>
+          <div class="big2" id="paused">10 วินาที</div><small id="pausedCap">เวลาหยุดคิดมาตรฐาน (ลองกดซื้อเพื่อดูค่าจริงของคุณ)</small>
+        </div>
+      </div>
+    </div>
+
+    <button class="reset" id="reset">เริ่มใหม่ทั้งหมด</button>
+    <div class="foot">ตัวเลขราคา คะแนน และข้อมูลวิเคราะห์ในโปรโตไทป์เป็นข้อมูลตัวอย่าง ไม่ใช่ข้อมูลตลาดจริง</div>
+  </div>
+</div>
+
+<script>
+(function(){
+  var $=function(s){return document.querySelector(s)};
+  var views=['home','stock','confirm','done'];
+  var S={price:72.5,base:72.5,detected:false,spiked:false,instant:false,qty:100,hist:[],timers:[],cd:10,view:'home',visited:{}};
+  var sig={a:0,b:0,c:0,d:0,score:0};
+  var NOW={
+    home:'Trinity AI เฝ้าดูตลาดและพฤติกรรมการลงทุนของคุณอยู่เบื้องหลังตลอดเวลา แตะหุ้น AOT ที่กะพริบเพื่อไปหน้าซื้อขาย',
+    stock:'ราคา AOT กำลังเคลื่อนไหว รอสักครู่ แล้วดูมาตรวัด FOMO ทางขวา ระบบจะตรวจจับการพุ่งของราคาให้เอง',
+    stockHit:'คะแนน FOMO ถึงเส้น 70 แล้ว Trinity ขึ้นป้ายเตือนบนหน้าหุ้น ลองกด "ซื้อ AOT" ดู',
+    pop:'ระบบหยุดคุณไว้ 10 วินาที พร้อมบอกเหตุผล คุณเลือกดูข้อมูลเพิ่ม ชะลอการตัดสินใจ หรือรอครบเวลาแล้วซื้อต่อก็ได้',
+    confirm:'ตัดสินใจสุดท้ายเป็นของคุณ ปรับจำนวนหุ้นได้ แล้วเลือกยืนยันหรือยกเลิก',
+    done:'คำสั่งซื้อส่งแล้ว Trinity ไม่ได้บังคับ แค่ช่วยให้คุณคิดก่อนกด'
+  };
+  function later(fn,ms){var t=setTimeout(fn,ms);S.timers.push(t);return t}
+  function clearAll(){S.timers.forEach(clearTimeout);S.timers=[];clearInterval(S.tick);clearInterval(S.cdTimer);clearInterval(S.sp);clearInterval(S.ai)}
+  function fmt(n){return n.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})}
+  function clamp(v,a,b){return Math.max(a,Math.min(b,v))}
+  function rnd(a,b){return a+Math.random()*(b-a)}
+  function pad(n){return (n<10?'0':'')+n}
+  function setStep(n){
+    document.querySelectorAll('.step').forEach(function(el){
+      var k=+el.dataset.go;el.classList.toggle('cur',k===n);el.classList.toggle('done',k<n)});
+  }
+  function now(t){$('#now').textContent=t}
+  function show(name){S.view=name;views.forEach(function(v){$('#v-'+v).classList.toggle('on',v===name)})}
+  function toast(t){var el=$('#toast');el.textContent=t;el.classList.add('on');setTimeout(function(){el.classList.remove('on')},2200)}
+
+  /* flow map */
+  function mark(id){
+    document.querySelectorAll('.nd').forEach(function(g){g.classList.remove('cur')});
+    var g=$('#n-'+id);S.visited[id]=1;g.classList.add('vis','cur');
+  }
+  function clearMap(){S.visited={};document.querySelectorAll('.nd').forEach(function(g){g.classList.remove('cur','vis')})}
+
+  /* event log */
+  function log(text,kind){
+    var ol=$('#log');var e=ol.querySelector('.empty');if(e)ol.removeChild(e);
+    var d=new Date();
+    var li=document.createElement('li');
+    li.innerHTML='<time>'+pad(d.getHours())+':'+pad(d.getMinutes())+':'+pad(d.getSeconds())+'</time><span class="dot '+(kind||'')+'"></span><span></span>';
+    li.lastChild.textContent=text;
+    ol.insertBefore(li,ol.firstChild);
+    while(ol.children.length>8)ol.removeChild(ol.lastChild);
+  }
+  function clearLog(){$('#log').innerHTML='<li class="empty">ยังไม่มีเหตุการณ์</li>'}
+
+  /* live signals + gauge (runs always) */
+  function updateSignals(){
+    var vel=clamp((S.price/S.base-1)/0.048,0,1)*100;
+    var onStock=S.view==='stock';
+    var t={a:vel+rnd(0,4),b:vel*.9+rnd(4,12),c:vel*.75+rnd(3,10),d:onStock?vel*.6+rnd(2,8):rnd(1,5)};
+    ['a','b','c','d'].forEach(function(k){sig[k]=clamp(sig[k]+(t[k]-sig[k])*.5,0,100)});
+    sig.score=Math.round(clamp(.4*sig.a+.25*sig.b+.2*sig.c+.15*sig.d,0,100));
+    renderSignals();
+    if(onStock&&S.spiked&&!S.detected&&sig.score>=70)detect();
+  }
+  function colorFor(v){return v>=70?'var(--bad)':(v>=40?'var(--warn)':'var(--ok)')}
+  function renderSignals(){
+    var s=sig.score;
+    $('#needle').style.transform='rotate('+(-90+s*1.8)+'deg)';
+    $('#gScore').textContent=s;
+    var lab=s>=70?'เสี่ยง FOMO สูง':(s>=40?'เริ่มผิดปกติ':'ปกติ');
+    var el=$('#gLabel');el.textContent=lab;el.style.color=colorFor(s);
+    ['a','b','c','d'].forEach(function(k,i){
+      var v=Math.round(sig[k]);var b=$('#s'+(i+1));
+      b.style.width=v+'%';b.style.background=colorFor(v);$('#s'+(i+1)+'v').textContent=v;
+    });
+    $('#fsNum').textContent=s;$('#fsMark').style.left='calc('+s+'% - 2px)';
+  }
+  function detect(){
+    S.detected=true;
+    $('#badge').classList.add('on');$('#buy').classList.add('hint');
+    $('#vol').textContent='3.8M';
+    setStep(1);now(NOW.stockHit);mark('detect');
+    log('Auto-Detect: FOMO score '+sig.score+' ถึงเส้น 70 ราคา AOT พุ่ง +'+((S.price/S.base-1)*100).toFixed(1)+'%','bad');
+    if(S.instant)later(function(){if(S.view==='stock')openPop(true)},700);
+  }
+
+  /* home */
+  var sp=[];for(var i=0;i<24;i++)sp.push(20+Math.sin(i/3)*6+i*0.5+Math.random()*4);
+  function drawSpark(){
+    var max=Math.max.apply(null,sp),min=Math.min.apply(null,sp);
+    var p=sp.map(function(v,i){return (i/(sp.length-1)*120).toFixed(1)+','+(40-(v-min)/(max-min||1)*36).toFixed(1)}).join(' L');
+    $('#spark').innerHTML='<path d="M'+p+'" fill="none" stroke="#34d399" stroke-width="2" stroke-linejoin="round"/>';
+  }
+  var aiMsgs=['กำลังตรวจจับพฤติกรรมเสี่ยง FOMO จากข้อมูลตลาดแบบเรียลไทม์','สแกนความเร็วราคาหุ้นในพอร์ตและ Watchlist','ไม่พบสัญญาณเสี่ยงในขณะนี้ ยังเฝ้าดูต่อ'];
+  function enterHome(fresh){
+    clearAll();closePop();show('home');setStep(1);now(NOW.home);
+    S.price=S.base;S.spiked=false;S.detected=false;
+    if(fresh){clearMap();clearLog();log('เปิดแอป Trinity ระบบเริ่มเฝ้าดูตลาด','')}
+    mark('home');
+    $('#openAOT').classList.add('hint');
+    var k=0;drawSpark();
+    S.sp=setInterval(function(){sp.shift();sp.push(sp[sp.length-1]+(Math.random()-.45)*3);drawSpark()},1200);
+    S.ai=setInterval(function(){k=(k+1)%aiMsgs.length;$('#aiText').textContent=aiMsgs[k]},2800);
+  }
+
+  /* stock */
+  function drawChart(){
+    var h=S.hist,max=Math.max.apply(null,h)+.3,min=Math.min.apply(null,h)-.3;
+    var pts=h.map(function(v,i){return [(i/(h.length-1)*270),(125-(v-min)/(max-min)*115)]});
+    var line='M'+pts.map(function(p){return p[0].toFixed(1)+','+p[1].toFixed(1)}).join(' L');
+    var col=S.detected?'#ff6b81':'#34d399';
+    var last=pts[pts.length-1];
+    $('#chart').innerHTML='<defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="'+col+'" stop-opacity=".35"/><stop offset="1" stop-color="'+col+'" stop-opacity="0"/></linearGradient></defs>'
+     +'<path d="'+line+' L270,130 L0,130Z" fill="url(#g)"/><path d="'+line+'" fill="none" stroke="'+col+'" stroke-width="2.2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>'
+     +'<circle cx="'+last[0]+'" cy="'+last[1]+'" r="4" fill="'+col+'"/>';
+  }
+  function paintPrice(){
+    var chg=(S.price/71.65-1)*100;
+    $('#px').textContent=fmt(S.price);
+    var el=$('#pxChg');el.textContent=(chg>=0?'▲ +':'▼ ')+chg.toFixed(2)+'%';el.className='chip num '+(chg>=0?'up':'down');
+    drawChart();
+  }
+  function startTick(){
+    clearInterval(S.tick);
+    S.tick=setInterval(function(){
+      var tgt=75.98;
+      if(S.spiked){S.price=S.price<tgt-.05?Math.min(tgt,S.price+(tgt-S.price)*.2+.06):tgt+(Math.random()-.5)*.12}
+      else{S.price=S.base+(Math.random()-.5)*.3}
+      S.hist.shift();S.hist.push(S.price);paintPrice();
+    },500);
+  }
+  function enterStock(instant){
+    clearAll();closePop();show('stock');setStep(1);
+    S.price=S.base;S.detected=false;S.spiked=false;S.instant=!!instant;S.hist=[];
+    for(var i=0;i<40;i++){S.hist.push(S.base+(Math.random()-.5)*.25)}
+    $('#badge').classList.remove('on');$('#buy').classList.remove('hint');$('#vol').textContent='1.2M';
+    paintPrice();now(NOW.stock);mark('stock');
+    log('เปิดหน้าหุ้น AOT ราคา '+fmt(S.base),'');
+    startTick();
+    later(function(){S.spiked=true;log('ตลาด: ราคา AOT เริ่มพุ่งขึ้นเร็ว','warn')},instant?200:2500);
+  }
+
+  /* pop-up */
+  function openPop(auto){
+    setStep(2);now(NOW.pop);mark('popup');
+    S.cd=10;$('#cd').textContent='00:10';$('#cdBar').style.width='100%';
+    $('#proceed').disabled=true;$('#proceed').textContent='ดำเนินการซื้อต่อ (รอ 10 วิ)';
+    $('#proceed').classList.remove('hint');
+    $('#more').classList.remove('on');$('#moreBtn').textContent='ดูข้อมูลเพิ่มเติม';
+    $('#popLine').textContent='ราคาหุ้น AOT ปรับขึ้นเร็วถึง +'+((S.price/S.base-1)*100).toFixed(1)+'% ใน 10 นาทีที่ผ่านมา';
+    $('#pop').classList.add('on');
+    log(auto?'Smart Pop-up เปิดขึ้น พร้อมเหตุผล 3 ข้อ และเริ่มนับ 10 วินาที':'ผู้ใช้กดซื้อ ระบบหยุดไว้ก่อน Smart Pop-up เปิด นับ 10 วินาที','warn');
+    clearInterval(S.cdTimer);
+    S.cdTimer=setInterval(function(){
+      S.cd--;
+      $('#cd').textContent='00:'+pad(Math.max(S.cd,0));
+      $('#cdBar').style.width=(Math.max(S.cd,0)*10)+'%';
+      if(S.cd<=0){clearInterval(S.cdTimer);$('#proceed').disabled=false;$('#proceed').textContent='ดำเนินการซื้อต่อ';
+        $('#proceed').classList.add('hint');now('ครบ 10 วินาทีแล้ว คุณซื้อต่อได้ถ้ายังต้องการ หรือเลือกชะลอไว้ก่อน')}
+    },1000);
+  }
+  function closePop(){
+    if($('#pop').classList.contains('on')){
+      var used=10-Math.max(S.cd,0);
+      $('#paused').textContent=used+' วินาที';
+      $('#pausedCap').textContent='เวลาที่คุณหยุดคิดครั้งล่าสุด (ตัวเลขจริงจากการกดของคุณ)';
+    }
+    clearInterval(S.cdTimer);$('#pop').classList.remove('on');
+  }
+
+  /* confirm */
+  function calc(){$('#qty').textContent=S.qty.toLocaleString('en-US');$('#total').textContent=fmt(S.qty*S.price)+' บาท'}
+  function enterConfirm(){
+    clearAll();closePop();show('confirm');setStep(3);now(NOW.confirm);mark('confirm');
+    $('#cPx').innerHTML=fmt(S.price)+' <span style="font-size:12px;font-weight:500" class="muted">THB</span>';
+    var chg=(S.price/71.65-1)*100;$('#cChg').textContent='▲ +'+chg.toFixed(2)+'%';
+    S.qty=100;calc();$('#confirm').classList.add('hint');
+    log('หน้ายืนยันการลงทุน: ผู้ใช้เป็นคนตัดสินใจขั้นสุดท้าย','ok');
+  }
+
+  /* events */
+  $('#openAOT').onclick=function(){enterStock(false)};
+  $('#backHome').onclick=function(){enterHome(false)};
+  $('#backStock').onclick=function(){enterStock(true)};
+  $('#buy').onclick=function(){
+    if(S.detected){openPop(false)}
+    else{mark('detect');log('ผู้ใช้กดซื้อ ราคายังนิ่ง ไม่พบความเสี่ยง ไปหน้ายืนยัน','ok');toast('ราคายังนิ่ง ไม่พบความเสี่ยง ไปหน้ายืนยันได้เลย');later(enterConfirm,700)}
+  };
+  $('#moreBtn').onclick=function(){var m=$('#more');var on=m.classList.toggle('on');this.textContent=on?'ซ่อนข้อมูล':'ดูข้อมูลเพิ่มเติม';if(on)log('ผู้ใช้เปิดดูข้อมูลเพิ่มเติม (ปริมาณซื้อขาย 3.2 เท่า, RSI 78)','')};
+  $('#delay').onclick=function(){
+    closePop();mark('delay');toast('ชะลอแล้ว Trinity จะเตือนอีกครั้งใน 10 นาที');
+    log('ผู้ใช้เลือกชะลอการตัดสินใจ ไม่มีคำสั่งซื้อเกิดขึ้น','ok');
+    now('คุณเลือกชะลอการตัดสินใจ ไม่มีคำสั่งซื้อเกิดขึ้น ลองกด "ซื้อ AOT" อีกครั้งเพื่อดูอีกเส้นทาง');
+    setStep(2);
+  };
+  $('#proceed').onclick=function(){if(!this.disabled){log('ครบ 10 วินาที ผู้ใช้เลือกดำเนินการซื้อต่อ','ok');enterConfirm()}};
+  $('#minus').onclick=function(){S.qty=Math.max(100,S.qty-100);calc()};
+  $('#plus').onclick=function(){S.qty+=100;calc()};
+  $('#cancel').onclick=function(){mark('cancel');log('ผู้ใช้ยกเลิกคำสั่งซื้อ','ok');toast('ยกเลิกคำสั่งซื้อแล้ว');later(function(){enterHome(false)},900)};
+  $('#confirm').onclick=function(){
+    clearAll();show('done');setStep(4);now(NOW.done);mark('done');
+    log('ผู้ใช้ยืนยันซื้อ AOT '+S.qty.toLocaleString('en-US')+' หุ้น มูลค่า '+fmt(S.qty*S.price)+' บาท','ok');
+    $('#doneTxt').textContent='ซื้อ AOT '+S.qty.toLocaleString('en-US')+' หุ้น มูลค่า '+fmt(S.qty*S.price)+' บาท';
+  };
+  $('#again').onclick=function(){enterHome(true)};
+  $('#reset').onclick=function(){enterHome(true)};
+  $('#pinToggle').onchange=function(){$('#screen').classList.toggle('nopins',!this.checked)};
+  document.querySelectorAll('.step').forEach(function(b){b.onclick=function(){
+    var n=+b.dataset.go;
+    if(n===1)enterHome(false);
+    if(n===2){closePop();enterStock(true)}
+    if(n===3){S.price=75.98;enterConfirm()}
+  }});
+
+  setInterval(updateSignals,500);
+  enterHome(true);
+})();
+</script>
+
+</body></html>
